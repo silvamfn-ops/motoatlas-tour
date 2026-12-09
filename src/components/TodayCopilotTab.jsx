@@ -276,7 +276,13 @@ export default function TodayCopilotTab({
                   <div className="text-[11px] truncate" style={{ color: 'var(--muted)' }}>
                     {activeMotoTarget.isPlanned
                       ? '📌 Local planeado no roteiro (toca em "Marcar Aqui" ao estacionar)'
-                      : `✅ Gravado às ${new Date(activeMotoTarget.savedAt).toLocaleTimeString('pt-PT', {
+                      : `✅ ${
+                          activeMotoTarget.sourceApp === 'road'
+                            ? 'Partilhado pelo MotoAtlas Road'
+                            : 'Marcado no Tour'
+                        }${activeMotoTarget.updatedBy ? ` (${activeMotoTarget.updatedBy})` : ''} às ${new Date(
+                          activeMotoTarget.savedAt
+                        ).toLocaleTimeString('pt-PT', {
                           hour: '2-digit',
                           minute: '2-digit',
                         })}`}

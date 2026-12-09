@@ -1,12 +1,12 @@
 {
-  "name": "MotoAtlas Road \u2014 Cockpit Turn-by-Turn",
-  "short_name": "MotoAtlas Road",
-  "description": "Copiloto de navega\u00e7\u00e3o Turn-by-Turn, veloc\u00edmetro GPS e alerta de limites de velocidade para mototurismo.",
+  "name": "MotoAtlas Tour \u2014 Copiloto Pedestre & Guia Cultural",
+  "short_name": "MotoAtlas Tour",
+  "description": "Guia pedestre offline, radar da mota estacionada, fichas culturais e cofre de bilhetes para mototurismo.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0d1520",
-  "theme_color": "#0d1520",
+  "theme_color": "#11253c",
   "icons": [
     {
       "src": "./icon-192.png",
