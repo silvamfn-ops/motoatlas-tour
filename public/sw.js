@@ -1,4 +1,4 @@
-const CACHE_NAME = 'motoatlas-tour-shell-v1.1.0';
+const CACHE_NAME = 'motoatlas-tour-shell-v1.2.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -26,29 +26,31 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
 
-  // Nunca intercetar pedidos ao Supabase, Overpass, OSRM ou Gemini
   if (
     url.hostname.includes('supabase.co') ||
     url.hostname.includes('overpass-api.de') ||
-    url.hostname.includes('project-osrm.org') ||
     url.hostname.includes('googleapis.com')
   ) {
     return;
   }
 
   event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200 && url.origin === self.location.origin) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req))
+    caches.match(request).then((cached) => {
+      const networkFetch = fetch(request)
+        .then((response) => {
+          if (response && response.status === 200 && url.origin === self.location.origin) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() => cached);
+
+      return cached || networkFetch;
+    })
   );
 });

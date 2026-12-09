@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { haversineMeters, formatWalkingDistance } from '../utils/geoUtils';
 
-export default function GroupAndSosTab({ travelers = [] }) {
+export default function GroupAndSosTab({ travelers = [], liveGroupMembers = [], userPos = null, onOpenGroupMap }) {
   const [showMedical, setShowMedical] = useState(false);
 
   return (
@@ -27,6 +28,30 @@ export default function GroupAndSosTab({ travelers = [] }) {
         </a>
       </div>
 
+      {/* Cartão de Localização em Tempo Real da Comitiva */}
+      {typeof onOpenGroupMap === 'function' && (
+        <div className="df-card p-3.5 flex items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-extrabold" style={{ color: 'var(--good)' }}>
+              📡 Radar da Comitiva em Tempo Real
+            </div>
+            <div className="text-[11px] mt-0.5" style={{ color: 'var(--muted)' }}>
+              {liveGroupMembers.length > 0
+                ? `${liveGroupMembers.length} companheiro(s) a partilhar posição no mapa`
+                : 'A partilhar a tua posição GPS com o grupo'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenGroupMap}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold text-white shrink-0 shadow"
+            style={{ background: '#1E466E' }}
+          >
+            🗺️ Ver no Mapa
+          </button>
+        </div>
+      )}
+
       {/* Controlo de Visibilidade de Dados Médicos / Seguro */}
       <div className="flex items-center justify-between px-1">
         <h2 className="text-sm font-extrabold uppercase tracking-wider m-0" style={{ color: 'var(--gold)' }}>
@@ -49,6 +74,15 @@ export default function GroupAndSosTab({ travelers = [] }) {
         <div className="space-y-3">
           {travelers.map((t) => {
             const cleanPhone = (t.phone || '').replace(/\s+/g, '');
+            const liveMatch = liveGroupMembers.find(
+              (m) =>
+                (t.email && m.email && m.email.toLowerCase() === t.email.toLowerCase()) ||
+                (m.displayName && (m.displayName === t.nickname || m.displayName === t.full_name))
+            );
+            const liveDist =
+              liveMatch && userPos
+                ? formatWalkingDistance(haversineMeters(userPos.lat, userPos.lon, liveMatch.lat, liveMatch.lon))
+                : null;
             const waPhone = cleanPhone.replace(/^\+/, '');
             return (
               <div key={t.id} className="df-card p-4 space-y-2.5">
@@ -62,6 +96,14 @@ export default function GroupAndSosTab({ travelers = [] }) {
                       >
                         {t.role === 'passenger' ? '🎒 Pendura' : '🏍️ Piloto'}
                       </span>
+                      {liveMatch && (
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                          style={{ background: 'rgba(102,187,154,0.2)', color: 'var(--good)' }}
+                        >
+                          ● Online{liveDist ? ` · ${liveDist}` : ''}
+                        </span>
+                      )}
                     </div>
                     {t.nickname && (
                       <div className="text-xs" style={{ color: 'var(--muted)' }}>

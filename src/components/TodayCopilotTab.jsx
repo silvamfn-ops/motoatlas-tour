@@ -27,6 +27,8 @@ export default function TodayCopilotTab({
   onOpenWalkMap,
   onOpenPoiDetail,
   onSwitchTab,
+  groupMembersCount = 0,
+  onOpenAiConcierge,
 }) {
   const [showPinEditor, setShowPinEditor] = useState(false);
   const [pinNoteInput, setPinNoteInput] = useState(parkedMoto?.note || '');
@@ -195,6 +197,41 @@ export default function TodayCopilotTab({
           })}
         </div>
       )}
+
+      {/* Barra Rápida: Grupo em Tempo Real no Mapa & Concierge IA Local */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={onOpenWalkMap}
+          className="df-card p-3 text-left flex items-center justify-between gap-2 active:scale-[0.99] transition"
+        >
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-extrabold uppercase" style={{ color: 'var(--good)' }}>
+              👥 Grupo no Mapa
+            </div>
+            <div className="text-xs font-bold truncate mt-0.5">
+              {groupMembersCount > 0 ? `${groupMembersCount + 1} ativos agora` : 'Ver posição GPS'}
+            </div>
+          </div>
+          <span className="text-base shrink-0">🗺️</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenAiConcierge && onOpenAiConcierge('food')}
+          className="df-card p-3 text-left flex items-center justify-between gap-2 active:scale-[0.99] transition"
+        >
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-extrabold uppercase" style={{ color: 'var(--gold)' }}>
+              🤖 Guia IA Zona
+            </div>
+            <div className="text-xs font-bold truncate mt-0.5">
+              Comer &amp; Visitar
+            </div>
+          </div>
+          <span className="text-base shrink-0">🍽️</span>
+        </button>
+      </div>
 
       {/* Cartão Principal: Radar da Mota Estacionada */}
       <div className="df-card p-4 space-y-3">

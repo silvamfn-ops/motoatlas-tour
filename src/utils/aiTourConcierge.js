@@ -1,4 +1,4 @@
-import { haversineMeters, formatWalkDistance, formatWalkMinutes } from './offlineStore';
+import { haversineMeters, formatWalkingDistance, estimateWalkingMinutes } from './geoUtils';
 
 const GEMINI_KEY_STORAGE = 'ma_tour_gemini_api_key_v1';
 
@@ -33,14 +33,14 @@ function classifyOsmPlace(tags = {}) {
     return {
       category: 'food',
       badge: '🍽️ Restaurante',
-      cuisine: tags.cuisine ? String(tags.cuisine).replace(/;/g, ', ') : 'Cozinha local',
+      detail: tags.cuisine ? String(tags.cuisine).replace(/;/g, ', ') : 'Gastronomia local',
     };
   }
   if (amenity === 'cafe' || amenity === 'bar' || amenity === 'pub' || amenity === 'ice_cream') {
     return {
       category: 'cafe',
       badge: amenity === 'cafe' ? '☕ Café / Pastelaria' : '🍻 Esplanada / Bar',
-      cuisine: tags.cuisine ? String(tags.cuisine).replace(/;/g, ', ') : 'Bebidas & petiscos',
+      detail: tags.cuisine ? String(tags.cuisine).replace(/;/g, ', ') : 'Bebidas & petiscos',
     };
   }
   if (historic || ['museum', 'attraction', 'viewpoint', 'gallery', 'monument'].includes(tourism)) {
@@ -52,19 +52,16 @@ function classifyOsmPlace(tags = {}) {
     return {
       category: 'sight',
       badge: labelMap[tourism] || (historic ? '🏰 Património Histórico' : '📍 Ponto de Interesse'),
-      cuisine: tags.description || tags['heritage:operator'] || 'Visita cultural',
+      detail: tags.description || tags['heritage:operator'] || 'Visita cultural',
     };
   }
   return {
     category: 'other',
     badge: '📍 Local',
-    cuisine: '',
+    detail: '',
   };
 }
 
-/**
- * Pesquisa restaurantes, cafés/esplanadas e monumentos/pontos de interesse num raio pedestre (default 900m) via Overpass OSM.
- */
 export async function fetchNearbyPoisOsm(lat, lon, radiusMeters = 900) {
   const query = `[out:json][timeout:8];(
     node(around:${radiusMeters},${lat},${lon})["amenity"~"restaurant|cafe|bar|pub"]["name"];
@@ -73,7 +70,7 @@ export async function fetchNearbyPoisOsm(lat, lon, radiusMeters = 900) {
     way(around:${radiusMeters},${lat},${lon})["tourism"~"museum|attraction|viewpoint|gallery"]["name"];
     node(around:${radiusMeters},${lat},${lon})["historic"]["name"];
     way(around:${radiusMeters},${lat},${lon})["historic"]["name"];
-  );out center 40;`;
+  );out center 45;`;
 
   const res = await fetch('https://overpass-api.de/api/interpreter', {
     method: 'POST',
@@ -103,6 +100,7 @@ export async function fetchNearbyPoisOsm(lat, lon, radiusMeters = 900) {
     if (typeof pLat !== 'number' || typeof pLon !== 'number') return;
 
     const dist = Math.round(haversineMeters(lat, lon, pLat, pLon));
+    const walkMins = estimateWalkingMinutes(dist);
     const meta = classifyOsmPlace(tags);
 
     places.push({
@@ -111,23 +109,19 @@ export async function fetchNearbyPoisOsm(lat, lon, radiusMeters = 900) {
       lat: pLat,
       lon: pLon,
       distanceMeters: dist,
-      distanceText: formatWalkDistance(dist),
-      walkTimeText: formatWalkMinutes(dist),
+      distanceText: formatWalkingDistance(dist),
+      walkTimeText: `${walkMins} min a pé`,
       category: meta.category,
       badge: meta.badge,
-      detail: meta.cuisine,
+      detail: meta.detail,
       outdoorSeating: tags.outdoor_seating === 'yes',
       openingHours: tags.opening_hours || '',
-      website: tags.website || tags['contact:website'] || '',
     });
   });
 
   return places.sort((a, b) => a.distanceMeters - b.distanceMeters);
 }
 
-/**
- * Gera recomendação personalizada (via Gemini AI se houver chave, ou curadoria inteligente local).
- */
 export async function generateTourConciergeAdvice({
   places = [],
   filterCategory = 'all',
@@ -144,7 +138,7 @@ export async function generateTourConciergeAdvice({
   if (topPlaces.length === 0) {
     return {
       adviceText:
-        'Não encontrei locais registados nesta categoria a menos de 900 metros. Experimenta mudar o filtro para "Todos" ou alargar a zona.',
+        'Não encontrei locais registados nesta categoria a menos de 900 metros. Experimenta mudar o filtro para "Todos".',
       source: 'local',
       recommendedPlaces: [],
     };
@@ -166,16 +160,16 @@ export async function generateTourConciergeAdvice({
       const candidatesSummary = topPlaces
         .map(
           (p, i) =>
-            `${i + 1}. ${p.name} (${p.badge}, a ${p.distanceText} / ${p.walkTimeText}, especialidade/info: ${
+            `${i + 1}. ${p.name} (${p.badge}, a ${p.distanceText} / ${p.walkTimeText}, info: ${
               p.detail || 'n/d'
             }${p.outdoorSeating ? ', tem esplanada' : ''})`
         )
         .join('\n');
 
       const prompt = [
-        'És um guia turístico e gastronómico local que acompanha um grupo de viajantes a pé, respondendo em Português de Portugal.',
+        'És um guia turístico e gastronómico local que acompanha viajantes a pé, respondendo em Português de Portugal.',
         `Contexto atual: ${cityContext || 'Centro histórico'}, período do dia: ${mealPeriod}.`,
-        'Com base APENAS nos locais reais detetados num raio de 900m listados abaixo, faz uma recomendação prática, acolhedora e objetiva (máximo 3 frases curtas, sem listas nem markdown).',
+        'Com base APENAS nos locais reais detetados num raio de 900m listados abaixo, faz uma recomendação prática e objetiva (máximo 3 frases curtas, sem listas nem markdown).',
         userQuestion
           ? `Pedido específico do viajante: "${userQuestion}"`
           : 'Destaca as 2 ou 3 melhores opções mesmo ali perto para este momento do dia.',
@@ -215,7 +209,6 @@ export async function generateTourConciergeAdvice({
     }
   }
 
-  // Curadoria local inteligente (sem chave)
   const picks = topPlaces.slice(0, 3);
   const picksPhrase = picks
     .map(
@@ -227,7 +220,7 @@ export async function generateTourConciergeAdvice({
     .join('; ');
 
   return {
-    adviceText: `Para este momento (${mealPeriod}), as opções mais próximas da tua posição são: ${picksPhrase}. Toca num local abaixo para o marcar no mapa e caminhar até lá.`,
+    adviceText: `Para este momento (${mealPeriod}), as opções mais próximas da tua posição são: ${picksPhrase}. Toca num local abaixo para o abrir no mapa pedestre ou iniciar navegação a pé.`,
     source: 'local',
     recommendedPlaces: topPlaces.slice(0, 8),
   };

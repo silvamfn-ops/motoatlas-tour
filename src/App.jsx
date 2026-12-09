@@ -11,15 +11,20 @@ import {
   loadCachedTripsList,
   saveTripBundleOffline,
   loadTripBundleOffline,
+  saveParkedMotoPin,
+  loadParkedMotoPin,
+  loadVisitedSteps,
+  toggleVisitedStep,
 } from './utils/offlineStore';
-import {
-  getSavedGeminiKey,
-  saveGeminiKey,
-  clearGeminiKey,
-} from './utils/aiTourConcierge';
-import TourMapAndConcierge from './components/TourMapAndConcierge';
+import TodayCopilotTab from './components/TodayCopilotTab';
+import WalkItineraryTab from './components/WalkItineraryTab';
+import CulturalGuideTab from './components/CulturalGuideTab';
+import VaultAndStaysTab from './components/VaultAndStaysTab';
+import GroupAndSosTab from './components/GroupAndSosTab';
+import WalkingMapModal from './components/WalkingMapModal';
+import LocalAiConciergeModal from './components/LocalAiConciergeModal';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 
 applyMagicLinkIfPresent();
 
@@ -27,24 +32,29 @@ function MotoAtlasTourLogo({ size = 34 }) {
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} className="block">
       <defs>
-        <linearGradient id="tLogoBg" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#0b1726" />
-          <stop offset="100%" stopColor="#1a3a5c" />
+        <linearGradient id="tourBg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#11253c" />
+          <stop offset="100%" stopColor="#1e4466" />
+        </linearGradient>
+        <linearGradient id="tourGold" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#f3dfae" />
+          <stop offset="100%" stopColor="#b8934f" />
         </linearGradient>
       </defs>
-      <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#tLogoBg)" />
-      <circle cx="32" cy="32" r="21" fill="none" stroke="#f3dfae" strokeWidth="2.5" />
-      <polygon points="32,12 36,32 32,28 28,32" fill="#10b981" />
-      <polygon points="32,52 36,32 32,36 28,32" fill="#f3dfae" />
-      <circle cx="32" cy="32" r="3" fill="#0b1726" stroke="#f3dfae" strokeWidth="1.5" />
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#tourBg)" />
+      <circle cx="32" cy="30" r="15" fill="none" stroke="url(#tourGold)" strokeWidth="2.5" />
+      <path d="M32 13 L35 27 L49 30 L35 33 L32 47 L29 33 L15 30 L29 27 Z" fill="url(#tourGold)" />
+      <circle cx="32" cy="30" r="3.2" fill="#11253c" />
     </svg>
   );
 }
 
 export default function App() {
+  const [theme, setTheme] = useState(() => localStorage.getItem('ma_tour_theme') || 'dark');
   const [config, setConfig] = useState(() => getSupabaseConfig());
   const [setupUrl, setSetupUrl] = useState(config.url || '');
   const [setupKey, setSetupKey] = useState(config.key || '');
+  const [showSetupModal, setShowSetupModal] = useState(false);
 
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -57,21 +67,48 @@ export default function App() {
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
 
   const [trips, setTrips] = useState(() => loadCachedTripsList());
   const [selectedTripId, setSelectedTripId] = useState(
     () => localStorage.getItem('ma_tour_selected_trip') || ''
   );
+  const [selectedStageIndex, setSelectedStageIndex] = useState(0);
 
+  // Dados sincronizados da viagem ativa
   const [stages, setStages] = useState([]);
-  const [walkingStopsByStage, setWalkingStopsByStage] = useState({});
+  const [waypointsByStage, setWaypointsByStage] = useState({});
+  const [pois, setPois] = useState([]);
+  const [docs, setDocs] = useState([]);
+  const [stays, setStays] = useState([]);
   const [travelers, setTravelers] = useState([]);
-  const [selectedStageId, setSelectedStageId] = useState('');
-  const [focusedStop, setFocusedStop] = useState(null);
-  const [speakingStopId, setSpeakingStopId] = useState(null);
 
-  const [showAiConfig, setShowAiConfig] = useState(false);
-  const [geminiKeyInput, setGeminiKeyInput] = useState(() => getSavedGeminiKey());
+  // Estado local do telemóvel (pino da mota estacionada + visitas concluídas)
+  const [parkedMoto, setParkedMoto] = useState(null);
+  const [visitedSteps, setVisitedSteps] = useState({});
+
+  // GPS atual do telemóvel
+  const [userPos, setUserPos] = useState(null);
+  const [gpsStatus, setGpsStatus] = useState('idle');
+
+  // Navegação por separadores inferiores
+  const [activeTab, setActiveTab] = useState('hoje'); // 'hoje' | 'roteiro' | 'guia' | 'cofre' | 'comitiva'
+  const [selectedPoiModal, setSelectedPoiModal] = useState(null);
+  const [isWalkMapOpen, setIsWalkMapOpen] = useState(false);
+  const [aiConciergeOpen, setAiConciergeOpen] = useState(false);
+  const [aiConciergeCategory, setAiConciergeCategory] = useState('all');
+  const [pinnedAiPlace, setPinnedAiPlace] = useState(null);
+
+  // Grupo em Tempo Real (Supabase Realtime Presence)
+  const [shareGroupPos, setShareGroupPos] = useState(true);
+  const [liveGroupMembers, setLiveGroupMembers] = useState([]);
+  const groupChannelRef = React.useRef(null);
+  const lastGroupBroadcastRef = React.useRef(0);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('ma_tour_theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -101,49 +138,67 @@ export default function App() {
     return () => sub?.subscription?.unsubscribe();
   }, [config.url, config.key]);
 
+  // Carrega lista de viagens (online com fallback offline)
   useEffect(() => {
     if (!session || !supabase) return;
     loadTripsForUser();
   }, [session, isOnline]);
 
+  // Carrega o pacote completo da viagem selecionada (primeiro da cache offline para abrir instantaneamente, depois sincroniza online)
   useEffect(() => {
     if (!selectedTripId) return;
     localStorage.setItem('ma_tour_selected_trip', selectedTripId);
-    const cached = loadTripBundleOffline(selectedTripId);
-    if (cached) {
-      const stList = cached.stages || [];
-      setStages(stList);
-      setWalkingStopsByStage(cached.walkingStopsByStage || {});
-      setTravelers(cached.travelers || []);
-      if (stList.length > 0 && !stList.some((s) => s.id === selectedStageId)) {
-        setSelectedStageId(stList[0].id);
-      }
+    setSelectedStageIndex(0);
+    setParkedMoto(loadParkedMotoPin(selectedTripId));
+    setVisitedSteps(loadVisitedSteps(selectedTripId));
+
+    const cachedBundle = loadTripBundleOffline(selectedTripId);
+    if (cachedBundle) {
+      applyTripBundle(cachedBundle);
     }
+
     if (session && supabase && isOnline) {
-      syncTripFromSupabase(selectedTripId);
+      syncTripBundleFromSupabase(selectedTripId);
     }
   }, [selectedTripId, session, isOnline]);
 
+  function applyTripBundle(bundle) {
+    setStages(bundle.stages || []);
+    setWaypointsByStage(bundle.waypointsByStage || {});
+    setPois(bundle.pois || []);
+    setDocs(bundle.docs || []);
+    setStays(bundle.stays || []);
+    setTravelers(bundle.travelers || []);
+    setLastSyncedAt(bundle.syncedAt || null);
+  }
+
   async function loadTripsForUser() {
+    const cached = loadCachedTripsList();
+    if (cached.length > 0 && trips.length === 0) {
+      setTrips(cached);
+    }
     if (!isOnline || !supabase) return;
+
     try {
       const userEmail = (session?.user?.email || '').toLowerCase().trim();
       const userId = session?.user?.id;
 
+      // 1. Viagens criadas pelo próprio utilizador
       const { data: ownedTrips } = await supabase
         .from('trips')
         .select('*')
         .eq('user_id', userId)
         .order('start_date', { ascending: true });
 
+      // 2. Viagens onde o utilizador foi convidado na comitiva com tour_access = true
       let invitedTripIds = [];
       if (userEmail) {
-        const { data: travRows } = await supabase
+        const { data: travelerRows } = await supabase
           .from('trip_travelers')
           .select('trip_id, tour_access')
           .ilike('email', userEmail)
           .eq('tour_access', true);
-        invitedTripIds = (travRows || []).map((r) => r.trip_id).filter(Boolean);
+        invitedTripIds = (travelerRows || []).map((r) => r.trip_id).filter(Boolean);
       }
 
       let invitedTrips = [];
@@ -156,9 +211,9 @@ export default function App() {
         invitedTrips = invData || [];
       }
 
-      const map = new Map();
-      [...(ownedTrips || []), ...invitedTrips].forEach((t) => map.set(t.id, t));
-      const finalTrips = Array.from(map.values());
+      const mergedMap = new Map();
+      [...(ownedTrips || []), ...invitedTrips].forEach((t) => mergedMap.set(t.id, t));
+      const finalTrips = Array.from(mergedMap.values());
 
       setTrips(finalTrips);
       saveCachedTripsList(finalTrips);
@@ -167,71 +222,185 @@ export default function App() {
         setSelectedTripId(finalTrips[0].id);
       }
     } catch (e) {
-      console.warn('Falha ao carregar viagens:', e);
+      console.warn('Falha ao atualizar lista de viagens (a usar cache offline):', e);
     }
   }
 
-  async function syncTripFromSupabase(tripId) {
+  async function syncTripBundleFromSupabase(tripId) {
     if (!supabase || !tripId) return;
     setSyncing(true);
     try {
-      const [stagesRes, travRes] = await Promise.all([
+      const [stagesRes, poisRes, docsRes, staysRes, travRes] = await Promise.all([
         supabase.from('stages').select('*').eq('trip_id', tripId).order('day_number', { ascending: true }),
+        supabase.from('pois').select('*').eq('trip_id', tripId).order('created_at', { ascending: true }),
+        supabase.from('vault_documents').select('*').eq('trip_id', tripId).order('created_at', { ascending: false }),
+        supabase.from('accommodations').select('*').eq('trip_id', tripId).order('check_in_date', { ascending: true }),
         supabase.from('trip_travelers').select('*').eq('trip_id', tripId).order('created_at', { ascending: true }),
       ]);
 
-      const stagesList = stagesRes.data || [];
-      const travelersList = travRes.data || [];
-      const stageIds = stagesList.map((s) => s.id);
-      const walkMap = {};
+      const loadedStages = stagesRes.data || [];
+      const stageIds = loadedStages.map((s) => s.id);
+      const wpMap = {};
 
       if (stageIds.length > 0) {
-        const { data: walkData } = await supabase
-          .from('walking_tour_stops')
+        const { data: wpsData } = await supabase
+          .from('route_waypoints')
           .select('*')
           .in('stage_id', stageIds)
-          .order('stop_order', { ascending: true });
+          .order('km_from_start', { ascending: true });
 
-        (walkData || []).forEach((w) => {
-          if (!walkMap[w.stage_id]) walkMap[w.stage_id] = [];
-          walkMap[w.stage_id].push(w);
+        (wpsData || []).forEach((w) => {
+          if (!wpMap[w.stage_id]) wpMap[w.stage_id] = [];
+          wpMap[w.stage_id].push(w);
         });
       }
 
-      saveTripBundleOffline(tripId, {
-        stages: stagesList,
-        walkingStopsByStage: walkMap,
-        travelers: travelersList,
-      });
-      setStages(stagesList);
-      setWalkingStopsByStage(walkMap);
-      setTravelers(travelersList);
-      if (stagesList.length > 0 && !stagesList.some((s) => s.id === selectedStageId)) {
-        setSelectedStageId(stagesList[0].id);
-      }
+      const bundle = {
+        stages: loadedStages,
+        waypointsByStage: wpMap,
+        pois: poisRes.data || [],
+        docs: docsRes.data || [],
+        stays: staysRes.data || [],
+        travelers: travRes.data || [],
+        syncedAt: new Date().toISOString(),
+      };
+
+      saveTripBundleOffline(tripId, bundle);
+      applyTripBundle(bundle);
+    } catch (err) {
+      console.warn('Erro na sincronização offline:', err);
     } finally {
       setSyncing(false);
     }
   }
 
-  function handleSpeakStopNotes(stop) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    if (speakingStopId === stop.id) {
-      window.speechSynthesis.cancel();
-      setSpeakingStopId(null);
+  function requestUserGps() {
+    if (!navigator.geolocation) {
+      setGpsStatus('unsupported');
       return;
     }
-    window.speechSynthesis.cancel();
-    const text = [stop.name, stop.historical_notes || stop.description || '']
-      .filter(Boolean)
-      .join('. ');
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'pt-PT';
-    utter.rate = 1.0;
-    utter.onend = () => setSpeakingStopId(null);
-    setSpeakingStopId(stop.id);
-    window.speechSynthesis.speak(utter);
+    setGpsStatus('loading');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserPos({
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy || 0),
+        });
+        setGpsStatus('ready');
+      },
+      () => {
+        setGpsStatus('error');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
   }
+
+  useEffect(() => {
+    if (session && selectedTripId) {
+      requestUserGps();
+    }
+  }, [session, selectedTripId]);
+
+
+  // Atualiza posição GPS continuamente para o Radar da Mota e partilha com o Grupo
+  useEffect(() => {
+    if (!session || !selectedTripId || !navigator.geolocation) return;
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setUserPos({
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy || 0),
+        });
+        setGpsStatus('ready');
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [session, selectedTripId]);
+
+  // Canal Supabase Realtime Presence para visualizar todos os participantes da viagem no mapa
+  useEffect(() => {
+    if (!supabase || !session || !selectedTripId) {
+      setLiveGroupMembers([]);
+      return;
+    }
+
+    const userEmailLower = (session.user?.email || '').toLowerCase().trim();
+    const meTrav = travelers.find((t) => (t.email || '').toLowerCase().trim() === userEmailLower);
+    const myKey = session.user?.id || userEmailLower || 'walker';
+    const myName =
+      meTrav?.nickname ||
+      meTrav?.full_name ||
+      (session.user?.email ? session.user.email.split('@')[0] : 'Viajante');
+
+    const channel = supabase.channel(`motoatlas-tour-grupo-${selectedTripId}`, {
+      config: { presence: { key: myKey } },
+    });
+
+    channel
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState();
+        const others = [];
+        Object.entries(state).forEach(([pKey, metas]) => {
+          if (pKey === myKey) return;
+          const latest = Array.isArray(metas) && metas.length > 0 ? metas[metas.length - 1] : null;
+          if (
+            latest &&
+            latest.sharing !== false &&
+            typeof latest.lat === 'number' &&
+            typeof latest.lon === 'number'
+          ) {
+            others.push({
+              key: pKey,
+              email: latest.email || '',
+              displayName: latest.displayName || 'Companheiro',
+              lat: latest.lat,
+              lon: latest.lon,
+              updatedAt: latest.updatedAt || new Date().toISOString(),
+            });
+          }
+        });
+        setLiveGroupMembers(others);
+      })
+      .subscribe();
+
+    groupChannelRef.current = { channel, myName, myEmail: session.user?.email || '' };
+
+    return () => {
+      channel.untrack().catch(() => {});
+      supabase.removeChannel(channel);
+      groupChannelRef.current = null;
+    };
+  }, [supabase, session, selectedTripId, travelers]);
+
+  // Publica posição atual no canal do grupo a cada ~8 segundos
+  useEffect(() => {
+    const entry = groupChannelRef.current;
+    if (!entry?.channel) return;
+    if (!shareGroupPos) {
+      entry.channel.untrack().catch(() => {});
+      return;
+    }
+    if (!userPos || typeof userPos.lat !== 'number') return;
+
+    const now = Date.now();
+    if (now - lastGroupBroadcastRef.current < 7500) return;
+    lastGroupBroadcastRef.current = now;
+
+    entry.channel
+      .track({
+        sharing: true,
+        email: entry.myEmail,
+        displayName: entry.myName,
+        lat: userPos.lat,
+        lon: userPos.lon,
+        updatedAt: new Date().toISOString(),
+      })
+      .catch(() => {});
+  }, [userPos?.lat, userPos?.lon, shareGroupPos]);
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -256,25 +425,10 @@ export default function App() {
     if (!setupUrl.trim() || !setupKey.trim()) return;
     saveSupabaseConfig(setupUrl, setupKey);
     setConfig(getSupabaseConfig());
+    setShowSetupModal(false);
   }
 
-  const userEmailLower = (session?.user?.email || '').toLowerCase().trim();
-  const matchedTraveler = travelers.find(
-    (t) => (t.email || '').toLowerCase().trim() === userEmailLower
-  );
-  const currentUserProfile = {
-    id: session?.user?.id || userEmailLower || 'walker',
-    email: session?.user?.email || '',
-    displayName:
-      matchedTraveler?.nickname ||
-      matchedTraveler?.full_name ||
-      (session?.user?.email ? session.user.email.split('@')[0] : 'Viajante'),
-  };
-
-  const activeTrip = trips.find((t) => t.id === selectedTripId) || null;
-  const activeStage = stages.find((s) => s.id === selectedStageId) || stages[0] || null;
-  const activeWalkingStops = activeStage ? walkingStopsByStage[activeStage.id] || [] : [];
-
+  // Ecrã 1: Configuração inicial do Supabase (caso não tenha vindo por Link Mágico nem .env)
   if (!config.url || !config.key) {
     return (
       <div className="min-h-screen flex items-center justify-center p-5">
@@ -288,6 +442,11 @@ export default function App() {
               </p>
             </div>
           </div>
+
+          <p className="text-xs leading-relaxed m-0" style={{ color: 'var(--muted)' }}>
+            Podes abrir o <b>Link Mágico</b> gerado no separador <i>Comitiva &amp; Convites</i> do MotoAtlas Studio, ou colar abaixo o URL e a Chave Anon do projeto Supabase.
+          </p>
+
           <input
             required
             placeholder="https://xxxxx.supabase.co"
@@ -297,11 +456,12 @@ export default function App() {
           />
           <input
             required
-            placeholder="Supabase Anon Public Key (eyJ...)"
+            placeholder="Supabase Anon Public Key"
             value={setupKey}
             onChange={(e) => setSetupKey(e.target.value)}
             className="df-input w-full px-3.5 py-2.5 text-sm"
           />
+
           <button
             type="submit"
             className="w-full py-3 rounded-xl text-sm font-bold text-white shadow"
@@ -322,6 +482,7 @@ export default function App() {
     );
   }
 
+  // Ecrã 2: Login do Viajante
   if (!session) {
     return (
       <div className="min-h-screen flex items-center justify-center p-5">
@@ -342,7 +503,7 @@ export default function App() {
           {authError && (
             <div
               className="p-3 rounded-xl text-xs font-semibold"
-              style={{ background: 'rgba(248,113,113,0.16)', color: 'var(--red)' }}
+              style={{ background: 'rgba(229,115,115,0.15)', color: 'var(--red)' }}
             >
               {authError}
             </div>
@@ -351,7 +512,7 @@ export default function App() {
           <input
             type="email"
             required
-            placeholder="E-mail do viajante"
+            placeholder="O teu e-mail da comitiva"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="df-input w-full px-3.5 py-3 text-sm"
@@ -379,8 +540,6 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setSetupUrl(config.url);
-                  setSetupKey(config.key);
                   clearSupabaseConfig();
                   setConfig(getSupabaseConfig());
                 }}
@@ -396,59 +555,104 @@ export default function App() {
     );
   }
 
+  const activeTrip = trips.find((t) => t.id === selectedTripId) || trips[0] || null;
+  const activeStage = stages[selectedStageIndex] || stages[0] || null;
+
+  // Prepara marcadores para o Mapa Pedestre Interativo do dia selecionado
+  const mapMarkersForStage = [];
+  if (activeStage) {
+    const wps = waypointsByStage[activeStage.id] || [];
+    wps.forEach((wp) => {
+      if (typeof wp.latitude === 'number' && typeof wp.longitude === 'number') {
+        mapMarkersForStage.push({
+          name: wp.name,
+          subtitle: wp.arrival_time ? `Paragem às ${wp.arrival_time}` : '',
+          latitude: wp.latitude,
+          longitude: wp.longitude,
+          color: wp.waypoint_type === 'moto_parking' ? '#059669' : '#1E466E',
+        });
+      }
+      const subs = Array.isArray(wp.sub_itinerary) ? wp.sub_itinerary : [];
+      subs.forEach((st, idx) => {
+        if (typeof st.latitude === 'number' && typeof st.longitude === 'number') {
+          mapMarkersForStage.push({
+            name: st.title,
+            subtitle: st.time ? `${st.time}${st.end_time ? ` – ${st.end_time}` : ''}` : '',
+            latitude: st.latitude,
+            longitude: st.longitude,
+            badge: idx + 1,
+            color: '#7c3aed',
+          });
+        }
+      });
+    });
+  }
+
   return (
-    <div className="min-h-screen flex flex-col pb-10">
-      <header className="df2-header px-4 py-3.5 sticky top-0 z-30">
-        <div className="max-w-lg mx-auto space-y-2.5">
+    <div className="min-h-screen flex flex-col pb-24">
+      {/* Cabeçalho Mobile Compacto (coerente com MotoAtlas Studio) */}
+      <header className="df2-header safe-top px-4 pb-3.5 sticky top-0 z-30">
+        <div className="max-w-2xl mx-auto space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <MotoAtlasTourLogo size={34} />
-              <div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="df2-brandmark shrink-0">
+                <MotoAtlasTourLogo size={32} />
+              </div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-extrabold text-sm text-white">MotoAtlas Tour</span>
+                  <span className="font-extrabold text-sm tracking-tight text-white">MotoAtlas Tour</span>
                   <span
                     className="px-2 py-0.5 rounded-full text-[10px] font-bold"
                     style={
                       isOnline
-                        ? { background: 'rgba(16,185,129,0.2)', color: '#6ee7b7' }
-                        : { background: 'rgba(245,158,11,0.22)', color: '#fde68a' }
+                        ? { background: 'rgba(102,187,154,0.2)', color: '#86efac' }
+                        : { background: 'rgba(230,162,60,0.25)', color: '#fde68a' }
                     }
                   >
                     {isOnline ? '● Online' : '● Offline'}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-300">{currentUserProfile.displayName}</div>
+                <div className="text-[11px] truncate text-slate-300">
+                  {lastSyncedAt
+                    ? `Sincronizado às ${new Date(lastSyncedAt).toLocaleTimeString('pt-PT', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}`
+                    : 'Copiloto Pedestre'}
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowAiConfig((v) => !v)}
-                className="df2-header-btn px-2.5 py-1.5 rounded-xl text-xs font-bold"
-                title="Configurar chave Gemini AI (opcional)"
-              >
-                🤖 {getSavedGeminiKey() ? 'IA ✓' : 'IA'}
-              </button>
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 disabled={!isOnline || syncing || !selectedTripId}
-                onClick={() => syncTripFromSupabase(selectedTripId)}
+                onClick={() => syncTripBundleFromSupabase(selectedTripId)}
                 className="df2-header-btn px-2.5 py-1.5 rounded-xl text-xs font-bold disabled:opacity-45"
-                title="Sincronizar roteiro"
+                title="Sincronizar dados offline agora"
               >
                 {syncing ? '⏳' : '🔄'}
               </button>
               <button
                 type="button"
+                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                className="df2-header-btn px-2.5 py-1.5 rounded-xl text-xs font-bold"
+                title="Alternar tema claro/escuro"
+              >
+                {theme === 'dark' ? '☀️' : '🌙'}
+              </button>
+              <button
+                type="button"
                 onClick={() => supabase?.auth.signOut()}
                 className="df2-header-btn px-2.5 py-1.5 rounded-xl text-xs font-bold"
+                title="Terminar sessão"
               >
                 Sair
               </button>
             </div>
           </div>
 
+          {/* Seletor de Viagem */}
           {trips.length > 0 && (
             <select
               value={selectedTripId}
@@ -462,168 +666,156 @@ export default function App() {
               ))}
             </select>
           )}
-
-          {stages.length > 0 && (
-            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-              {stages.map((st) => {
-                const isSel = activeStage?.id === st.id;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedStageId(st.id);
-                      setFocusedStop(null);
-                    }}
-                    className="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition"
-                    style={
-                      isSel
-                        ? { background: '#f3dfae', color: '#0b1726' }
-                        : { background: 'rgba(255,255,255,0.08)', color: '#cbd5e1' }
-                    }
-                  >
-                    Dia {st.day_number} · {st.destination_name || st.title}
-                  </button>
-                );
-              })}
-            </div>
-          )}
         </div>
       </header>
 
-      <main className="flex-1 px-4 pt-4 max-w-lg mx-auto w-full space-y-4">
-        {showAiConfig && (
-          <div className="df-card p-3.5 space-y-2 text-xs">
-            <div className="font-extrabold">🤖 Concierge IA · Chave Google Gemini (Opcional)</div>
-            <p className="m-0" style={{ color: 'var(--muted)' }}>
-              A pesquisa de restaurantes, cafés e monumentos próximos funciona automaticamente sem chave. Se inserires uma chave gratuita do Google AI Studio, o guia sintetiza recomendações gastronómicas e culturais personalizadas.
+      {/* Conteúdo Principal */}
+      <main className="flex-1 px-3.5 pt-4 max-w-2xl mx-auto w-full">
+        {!activeTrip ? (
+          <div className="df-card p-6 text-center space-y-2">
+            <div className="text-2xl">🏍️</div>
+            <h2 className="text-base font-bold m-0">Nenhuma viagem atribuída</h2>
+            <p className="text-xs m-0" style={{ color: 'var(--muted)' }}>
+              Pede ao organizador da viagem para adicionar o teu e-mail (<b>{session.user.email}</b>) no separador <i>Comitiva &amp; Convites</i> do MotoAtlas Studio com acesso ao <b>Tour</b> ativo.
             </p>
-            <div className="flex gap-2">
-              <input
-                type="password"
-                value={geminiKeyInput}
-                onChange={(e) => setGeminiKeyInput(e.target.value)}
-                placeholder="AIzaSy..."
-                className="df-input flex-1 px-3 py-2 text-xs"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  saveGeminiKey(geminiKeyInput);
-                  setShowAiConfig(false);
-                }}
-                className="px-3 py-2 rounded-xl font-extrabold text-white"
-                style={{ background: '#059669' }}
-              >
-                Guardar
-              </button>
-              {getSavedGeminiKey() && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearGeminiKey();
-                    setGeminiKeyInput('');
-                  }}
-                  className="px-2.5 py-2 rounded-xl font-bold bg-red-600/80 text-white"
-                >
-                  Limpar
-                </button>
-              )}
-            </div>
           </div>
+        ) : activeTab === 'hoje' ? (
+          <TodayCopilotTab
+            trip={activeTrip}
+            stages={stages}
+            selectedStageIndex={selectedStageIndex}
+            onSelectStageIndex={setSelectedStageIndex}
+            waypointsByStage={waypointsByStage}
+            pois={pois}
+            stays={stays}
+            userPos={userPos}
+            gpsStatus={gpsStatus}
+            onRequestGps={requestUserGps}
+            parkedMoto={parkedMoto}
+            onSaveParkedMoto={(pin) => {
+              saveParkedMotoPin(selectedTripId, pin);
+              setParkedMoto(pin);
+            }}
+            visitedSteps={visitedSteps}
+            onToggleStep={(key) => setVisitedSteps(toggleVisitedStep(selectedTripId, key))}
+            onOpenWalkMap={() => setIsWalkMapOpen(true)}
+            onOpenPoiDetail={(poi) => {
+              setSelectedPoiModal(poi);
+              setActiveTab('guia');
+            }}
+            onSwitchTab={setActiveTab}
+            groupMembersCount={liveGroupMembers.length}
+            onOpenAiConcierge={(cat) => {
+              setAiConciergeCategory(cat || 'all');
+              setAiConciergeOpen(true);
+            }}
+          />
+        ) : activeTab === 'roteiro' ? (
+          <WalkItineraryTab
+            stages={stages}
+            selectedStageIndex={selectedStageIndex}
+            onSelectStageIndex={setSelectedStageIndex}
+            waypointsByStage={waypointsByStage}
+            pois={pois}
+            userPos={userPos}
+            visitedSteps={visitedSteps}
+            onToggleStep={(key) => setVisitedSteps(toggleVisitedStep(selectedTripId, key))}
+            onOpenWalkMap={() => setIsWalkMapOpen(true)}
+            onOpenPoiDetail={(poi) => {
+              setSelectedPoiModal(poi);
+              setActiveTab('guia');
+            }}
+          />
+        ) : activeTab === 'guia' ? (
+          <CulturalGuideTab
+            pois={pois}
+            userPos={userPos}
+            selectedPoi={selectedPoiModal}
+            onSelectPoi={setSelectedPoiModal}
+            onOpenAiConcierge={(cat) => {
+              setAiConciergeCategory(cat || 'all');
+              setAiConciergeOpen(true);
+            }}
+          />
+        ) : activeTab === 'cofre' ? (
+          <VaultAndStaysTab docs={docs} stays={stays} />
+        ) : (
+          <GroupAndSosTab
+            travelers={travelers}
+            liveGroupMembers={liveGroupMembers}
+            userPos={userPos}
+            onOpenGroupMap={() => setIsWalkMapOpen(true)}
+          />
         )}
-
-        {/* Mapa Interativo com Localização do Grupo em Tempo Real + Concierge IA Local */}
-        <TourMapAndConcierge
-          tripId={selectedTripId}
-          tripTitle={activeTrip?.title || ''}
-          currentUserProfile={currentUserProfile}
-          stage={activeStage}
-          walkingStops={activeWalkingStops}
-          focusedStop={focusedStop}
-          onSelectStopFromMap={(st) => setFocusedStop(st)}
-        />
-
-        {/* Roteiro Pedestre & Cultural do Dia */}
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider m-0" style={{ color: 'var(--gold)' }}>
-              🏛️ Roteiro Pedestre ({activeWalkingStops.length} paragens)
-            </h2>
-            {activeStage && (
-              <span className="text-xs font-semibold" style={{ color: 'var(--muted)' }}>
-                Dia {activeStage.day_number}
-              </span>
-            )}
-          </div>
-
-          {activeWalkingStops.length === 0 ? (
-            <div className="df-card p-5 text-center text-xs" style={{ color: 'var(--muted)' }}>
-              Ainda não existem pontos turísticos pedestres definidos para este dia no Studio, mas podes usar o mapa de grupo e o <b>Concierge IA</b> acima para explorar a zona.
-            </div>
-          ) : (
-            activeWalkingStops.map((stop, idx) => {
-              const isSelected = focusedStop?.id === stop.id;
-              const isSpeaking = speakingStopId === stop.id;
-              return (
-                <div
-                  key={stop.id}
-                  className="df-card p-3.5 space-y-2 transition"
-                  style={isSelected ? { borderColor: '#f3dfae' } : {}}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setFocusedStop(stop)}
-                      className="text-left min-w-0 flex-1"
-                    >
-                      <div className="text-[11px] font-extrabold text-amber-300">
-                        Paragem #{idx + 1}
-                        {stop.visit_duration_minutes ? ` · ~${stop.visit_duration_minutes} min` : ''}
-                      </div>
-                      <h3 className="text-sm font-extrabold text-white m-0 mt-0.5">
-                        {stop.name}
-                      </h3>
-                    </button>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setFocusedStop(stop)}
-                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-sky-800/80 text-white"
-                        title="Centrar no mapa"
-                      >
-                        📍
-                      </button>
-                      {(stop.historical_notes || stop.description) && (
-                        <button
-                          type="button"
-                          onClick={() => handleSpeakStopNotes(stop)}
-                          className="px-2.5 py-1.5 rounded-xl text-xs font-bold"
-                          style={
-                            isSpeaking
-                              ? { background: '#059669', color: '#fff' }
-                              : { background: 'var(--surface-2)', color: '#f3dfae' }
-                          }
-                          title="Ouvir guia áudio"
-                        >
-                          {isSpeaking ? '⏹️' : '🔊 Guia'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {(stop.historical_notes || stop.description) && (
-                    <p className="text-xs leading-relaxed m-0 text-slate-300">
-                      {stop.historical_notes || stop.description}
-                    </p>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </section>
       </main>
+
+      {/* Barra de Navegação Inferior Fixa (One-Thumb Bottom Tab Bar) */}
+      <nav className="tour-bottom-nav safe-bottom fixed bottom-0 left-0 right-0 z-30 pt-2 px-2">
+        <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1">
+          {[
+            { id: 'hoje', icon: '🧭', label: 'Hoje' },
+            { id: 'roteiro', icon: '🚶', label: 'Roteiro' },
+            { id: 'guia', icon: '🏛️', label: 'Guia IA' },
+            { id: 'cofre', icon: '🎟️', label: 'Cofre' },
+            { id: 'comitiva', icon: '👥', label: 'Comitiva' },
+          ].map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className="flex flex-col items-center justify-center py-1.5 rounded-xl transition"
+                style={
+                  isActive
+                    ? {
+                        background: 'rgba(91, 155, 213, 0.16)',
+                        color: 'var(--accent-bright)',
+                      }
+                    : {
+                        color: 'var(--muted)',
+                      }
+                }
+              >
+                <span className="text-lg leading-none">{tab.icon}</span>
+                <span className="text-[10.5px] font-bold mt-1">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Modal do Mapa Pedestre Interativo */}
+      <WalkingMapModal
+        isOpen={isWalkMapOpen}
+        onClose={() => setIsWalkMapOpen(false)}
+        title={activeStage ? `Dia ${activeStage.day_number} — ${activeStage.title}` : 'Mapa Pedestre'}
+        userPos={userPos}
+        parkedMoto={parkedMoto}
+        markers={mapMarkersForStage}
+        groupMembers={liveGroupMembers}
+        shareLocation={shareGroupPos}
+        onToggleShareLocation={() => setShareGroupPos((v) => !v)}
+        pinnedAiPlace={pinnedAiPlace}
+        onClearPinnedAiPlace={() => setPinnedAiPlace(null)}
+      />
+
+      <LocalAiConciergeModal
+        isOpen={aiConciergeOpen}
+        onClose={() => setAiConciergeOpen(false)}
+        userPos={userPos}
+        fallbackCoord={
+          mapMarkersForStage[0]
+            ? { lat: mapMarkersForStage[0].latitude, lon: mapMarkersForStage[0].longitude }
+            : null
+        }
+        cityContext={activeStage?.destination_name || activeStage?.title || activeTrip?.title || ''}
+        initialCategory={aiConciergeCategory}
+        onPinOnWalkMap={(place) => {
+          setPinnedAiPlace(place);
+          setIsWalkMapOpen(true);
+        }}
+      />
     </div>
   );
 }

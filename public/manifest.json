@@ -1,12 +1,12 @@
 {
-  "name": "MotoAtlas Tour \u00b7 Copiloto Pedestre & Guia IA",
+  "name": "MotoAtlas Tour \u2014 Copiloto Pedestre & Guia Cultural",
   "short_name": "MotoAtlas Tour",
-  "description": "Guia cultural pedestre, mapa de grupo em tempo real e concierge IA local.",
+  "description": "Guia pedestre offline, radar da mota estacionada, fichas culturais e cofre de bilhetes para mototurismo.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0b1726",
-  "theme_color": "#0b1726",
+  "background_color": "#0d1520",
+  "theme_color": "#11253c",
   "icons": [
     {
       "src": "./icon-192.png",

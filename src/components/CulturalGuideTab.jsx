@@ -6,6 +6,7 @@ export default function CulturalGuideTab({
   userPos = null,
   selectedPoi = null,
   onSelectPoi,
+  onOpenAiConcierge,
 }) {
   const [search, setSearch] = useState('');
   const [cityFilter, setCityFilter] = useState('ALL');
@@ -105,6 +106,33 @@ export default function CulturalGuideTab({
           </div>
         )}
       </div>
+
+      {/* Atalho Concierge IA na Zona Atual */}
+      {typeof onOpenAiConcierge === 'function' && (
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenAiConcierge('food')}
+            className="df-card py-2.5 px-2 text-xs font-bold text-center active:scale-[0.99] transition"
+          >
+            🍽️ Restaurantes IA
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenAiConcierge('cafe')}
+            className="df-card py-2.5 px-2 text-xs font-bold text-center active:scale-[0.99] transition"
+          >
+            ☕ Cafés Perto
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenAiConcierge('sight')}
+            className="df-card py-2.5 px-2 text-xs font-bold text-center active:scale-[0.99] transition"
+          >
+            🏛️ Visitar Zona
+          </button>
+        </div>
+      )}
 
       {/* Lista de Fichas Culturais */}
       {filteredPois.length === 0 ? (
