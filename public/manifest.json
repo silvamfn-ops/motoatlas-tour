@@ -1,0 +1,18 @@
+{
+  "name": "MotoAtlas Tour \u2014 Copiloto Pedestre & Guia Cultural",
+  "short_name": "MotoAtlas Tour",
+  "description": "Guia pedestre offline, radar da mota estacionada, fichas culturais e cofre de bilhetes para mototurismo.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1520",
+  "theme_color": "#11253c",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
