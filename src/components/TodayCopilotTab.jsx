@@ -29,6 +29,8 @@ export default function TodayCopilotTab({
   onSwitchTab,
   groupMembersCount = 0,
   onOpenAiConcierge,
+  integralRoadbookDoc = null,
+  onOpenIntegralRoadbook,
 }) {
   const [showPinEditor, setShowPinEditor] = useState(false);
   const [pinNoteInput, setPinNoteInput] = useState(parkedMoto?.note || '');
@@ -471,8 +473,29 @@ export default function TodayCopilotTab({
         </div>
       )}
 
-      {/* Atalhos Rápidos: Hotel da Noite & Fichas Culturais */}
+      {/* Atalhos Rápidos: Roadbook Integral PDF, Hotel da Noite & Fichas Culturais */}
       <div className="grid grid-cols-1 gap-3">
+        {integralRoadbookDoc && (
+          <div
+            className="df-card p-3.5 flex items-center justify-between gap-3"
+            style={{ borderLeft: '4px solid var(--gold)' }}
+          >
+            <div className="min-w-0">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--gold)' }}>
+                📘 Roadbook Integral (PDF)
+              </div>
+              <div className="font-bold text-sm truncate mt-0.5">{integralRoadbookDoc.title}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenIntegralRoadbook && onOpenIntegralRoadbook(integralRoadbookDoc)}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold text-white shrink-0 shadow"
+              style={{ background: '#059669' }}
+            >
+              📄 Abrir PDF
+            </button>
+          </div>
+        )}
         {tonightStay && (
           <div className="df-card p-4 flex items-center justify-between gap-3">
             <div className="min-w-0">

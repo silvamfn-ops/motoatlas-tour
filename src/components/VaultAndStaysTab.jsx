@@ -7,6 +7,28 @@ export default function VaultAndStaysTab({ docs = [], stays = [] }) {
   const [activeDocModal, setActiveDocModal] = useState(null);
   const [signedFileUrl, setSignedFileUrl] = useState('');
   const [loadingFile, setLoadingFile] = useState(false);
+  const [openingRoadbook, setOpeningRoadbook] = useState(false);
+
+  const integralRoadbookDoc = docs.find((d) => d.doc_type === 'roadbook_pdf') || null;
+  const standardDocs = docs.filter((d) => d.doc_type !== 'roadbook_pdf');
+
+  async function handleOpenIntegralRoadbook(doc) {
+    if (!doc?.storage_path || !supabase) return;
+    setOpeningRoadbook(true);
+    try {
+      const { data, error } = await supabase.storage
+        .from('mototour-vault')
+        .createSignedUrl(doc.storage_path, 3600);
+      if (error) throw error;
+      if (data?.signedUrl) {
+        window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      alert('Não foi possível descarregar/abrir o Roadbook PDF: ' + err.message);
+    } finally {
+      setOpeningRoadbook(false);
+    }
+  }
 
   async function handleOpenDoc(doc) {
     setActiveDocModal(doc);
@@ -28,21 +50,58 @@ export default function VaultAndStaysTab({ docs = [], stays = [] }) {
 
   return (
     <div className="space-y-5">
+      {/* Cartão em Destaque: Roadbook Integral em PDF (gerido no MotoAtlas Studio) */}
+      {integralRoadbookDoc && (
+        <div
+          className="df-card p-4 space-y-3"
+          style={{ borderLeft: '4px solid var(--gold)' }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: 'var(--gold)' }}>
+                📘 Documento Integral da Viagem
+              </div>
+              <h2 className="text-base font-bold m-0 mt-0.5">{integralRoadbookDoc.title}</h2>
+              {integralRoadbookDoc.notes && (
+                <p className="text-xs m-0 mt-1" style={{ color: 'var(--muted)' }}>
+                  {integralRoadbookDoc.notes}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={openingRoadbook}
+              onClick={() => handleOpenIntegralRoadbook(integralRoadbookDoc)}
+              className="px-3.5 py-2.5 rounded-xl text-xs font-bold text-white shadow shrink-0 disabled:opacity-50"
+              style={{ background: '#059669' }}
+            >
+              {openingRoadbook ? '⏳ A abrir...' : '📥 Abrir / Guardar PDF'}
+            </button>
+          </div>
+          <div
+            className="rounded-xl px-3 py-2 text-[11px]"
+            style={{ background: 'var(--surface-2)', color: 'var(--muted)' }}
+          >
+            💡 <b>Dica offline:</b> Abre o PDF uma vez com rede e toca em <i>Partilhar → Guardar em Ficheiros / Livros</i> no telemóvel para consulta instantânea sem internet.
+          </div>
+        </div>
+      )}
+
       {/* Bilhetes & Vouchers */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-sm font-extrabold uppercase tracking-wider m-0" style={{ color: 'var(--gold)' }}>
-            🎟️ Bilhetes &amp; Documentos ({docs.length})
+            🎟️ Bilhetes &amp; Documentos ({standardDocs.length})
           </h2>
         </div>
 
-        {docs.length === 0 ? (
+        {standardDocs.length === 0 ? (
           <div className="df-card p-5 text-center text-xs" style={{ color: 'var(--muted)' }}>
             Ainda não há bilhetes ou documentos guardados no Cofre desta viagem.
           </div>
         ) : (
           <div className="space-y-2.5">
-            {docs.map((doc) => (
+            {standardDocs.map((doc) => (
               <button
                 key={doc.id}
                 type="button"

@@ -24,7 +24,7 @@ import GroupAndSosTab from './components/GroupAndSosTab';
 import WalkingMapModal from './components/WalkingMapModal';
 import LocalAiConciergeModal from './components/LocalAiConciergeModal';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 
 applyMagicLinkIfPresent();
 
@@ -557,6 +557,22 @@ export default function App() {
 
   const activeTrip = trips.find((t) => t.id === selectedTripId) || trips[0] || null;
   const activeStage = stages[selectedStageIndex] || stages[0] || null;
+  const integralRoadbookDoc = docs.find((d) => d.doc_type === 'roadbook_pdf') || null;
+
+  async function handleOpenIntegralRoadbook(doc) {
+    if (!doc?.storage_path || !supabase) return;
+    try {
+      const { data, error } = await supabase.storage
+        .from('mototour-vault')
+        .createSignedUrl(doc.storage_path, 3600);
+      if (error) throw error;
+      if (data?.signedUrl) {
+        window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      alert('Não foi possível abrir o Roadbook PDF: ' + err.message);
+    }
+  }
 
   // Prepara marcadores para o Mapa Pedestre Interativo do dia selecionado
   const mapMarkersForStage = [];
@@ -709,6 +725,8 @@ export default function App() {
               setAiConciergeCategory(cat || 'all');
               setAiConciergeOpen(true);
             }}
+            integralRoadbookDoc={integralRoadbookDoc}
+            onOpenIntegralRoadbook={handleOpenIntegralRoadbook}
           />
         ) : activeTab === 'roteiro' ? (
           <WalkItineraryTab
@@ -736,6 +754,8 @@ export default function App() {
               setAiConciergeCategory(cat || 'all');
               setAiConciergeOpen(true);
             }}
+            integralRoadbookDoc={integralRoadbookDoc}
+            onOpenIntegralRoadbook={handleOpenIntegralRoadbook}
           />
         ) : activeTab === 'cofre' ? (
           <VaultAndStaysTab docs={docs} stays={stays} />

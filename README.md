@@ -1,4 +1,4 @@
-# MotoAtlas Tour (v1.2.0)
+# MotoAtlas Tour (v1.2.1)
 
 Aplicação PWA (*Progressive Web App*) mobile-first desenhada para iPhone e Android como **copiloto pedestre e guia cultural offline** do ecossistema **MotoAtlas**.
 
@@ -18,9 +18,13 @@ Aplicação PWA (*Progressive Web App*) mobile-first desenhada para iPhone e And
 3. No **MotoAtlas Studio** (*Comitiva & Convites*), configura o link da app Tour e partilha o **Link Mágico** com os viajantes para configuração automática no telemóvel.
 4. No Safari do iPhone, toca em **Partilhar → Adicionar ao Ecrã Principal** para instalar como aplicação nativa.
 
-## Novidades da v1.2.0 (Fusão completa com a v1.0.0)
+## Novidades da v1.2.1 (Fusão completa com a v1.0.0)
 
 - **Preserva 100% da arquitetura original ligada ao MotoAtlas Studio:** Radar da Mota Estacionada (`Hoje`), Cronogramas Pedestres `sub_itinerary` com check-in (`Roteiro`), Fichas Técnicas Culturais com fotos e Áudio-Guia PT-PT (`Guia IA`), Cofre de Bilhetes/Alojamentos (`Cofre`) e Comitiva/Cartão SOS (`Comitiva`).
 - **Localização dos Participantes em Tempo Real no Mapa (`Supabase Realtime Presence`):** Todos os membros da comitiva aparecem no `WalkingMapModal` com iniciais e distância a pé em tempo real, com botões **🎯 Grupo** e **📡 Visível / 🙈 Oculto**.
 - **Concierge IA Local (`LocalAiConciergeModal.jsx`):** Pesquisa restaurantes, cafés/esplanadas e pontos de interesse num raio de 900 m a partir do GPS atual via OpenStreetMap Overpass, com recomendações adaptadas à hora do dia (suporte opcional para Google Gemini) e marcação direta no mapa pedestre.
 - **Ícones Nativos iOS (`apple-touch-icon.png` 180×180 px):** Corrige a pré-visualização ao adicionar ao ecrã principal no Safari do iPhone.
+
+## Novidades da v1.2.1
+
+- **Cartão de Destaque para o Roadbook Integral (PDF):** Deteta automaticamente o documento `doc_type = 'roadbook_pdf'` carregado no **MotoAtlas Studio** e apresenta-o no topo da aba **Cofre** (com botão direto **`📥 Abrir / Guardar PDF`** e dica de gravação local no telemóvel) e como atalho rápido na aba **Hoje**.
