@@ -1,16 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#11253c"/>
-      <stop offset="100%" stop-color="#1e4466"/>
-    </linearGradient>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#f3dfae"/>
-      <stop offset="100%" stop-color="#b8934f"/>
+    <linearGradient id="tBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1726"/>
+      <stop offset="100%" stop-color="#1a3a5c"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#bg)"/>
-  <circle cx="32" cy="30" r="14" fill="none" stroke="url(#gold)" stroke-width="2.5"/>
-  <path d="M32 14 L35 27 L48 30 L35 33 L32 46 L29 33 L16 30 L29 27 Z" fill="url(#gold)"/>
-  <circle cx="32" cy="30" r="3" fill="#11253c"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#tBg)"/>
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#f3dfae" stroke-width="2.5"/>
+  <polygon points="32,12 36,32 32,28 28,32" fill="#10b981"/>
+  <polygon points="32,52 36,32 32,36 28,32" fill="#f3dfae"/>
+  <circle cx="32" cy="32" r="3" fill="#0b1726" stroke="#f3dfae" stroke-width="1.5"/>
 </svg>

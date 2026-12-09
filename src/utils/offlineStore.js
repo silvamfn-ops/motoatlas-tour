@@ -1,19 +1,15 @@
-const TRIP_BUNDLE_PREFIX = 'ma_tour_bundle_v1_';
-const TRIPS_LIST_KEY = 'ma_tour_trips_list_v1';
-const PARKED_MOTO_PREFIX = 'ma_tour_parked_moto_v1_';
-const VISITED_STEPS_PREFIX = 'ma_tour_visited_steps_v1_';
+const TRIPS_CACHE_KEY = 'ma_tour_trips_v1';
+const BUNDLE_PREFIX = 'ma_tour_bundle_';
 
 export function saveCachedTripsList(trips) {
   try {
-    localStorage.setItem(TRIPS_LIST_KEY, JSON.stringify(trips || []));
-  } catch (e) {
-    console.warn('Falha ao guardar lista de viagens offline:', e);
-  }
+    localStorage.setItem(TRIPS_CACHE_KEY, JSON.stringify(trips || []));
+  } catch {}
 }
 
 export function loadCachedTripsList() {
   try {
-    const raw = localStorage.getItem(TRIPS_LIST_KEY);
+    const raw = localStorage.getItem(TRIPS_CACHE_KEY);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -21,74 +17,47 @@ export function loadCachedTripsList() {
 }
 
 export function saveTripBundleOffline(tripId, bundle) {
-  if (!tripId || !bundle) return;
+  if (!tripId) return;
   try {
-    const payload = {
-      ...bundle,
-      syncedAt: new Date().toISOString(),
-    };
-    localStorage.setItem(`${TRIP_BUNDLE_PREFIX}${tripId}`, JSON.stringify(payload));
-  } catch (e) {
-    console.warn('Quota de armazenamento local atingida ao guardar viagem offline:', e);
-  }
+    localStorage.setItem(
+      `${BUNDLE_PREFIX}${tripId}`,
+      JSON.stringify({ ...bundle, savedAt: new Date().toISOString() })
+    );
+  } catch {}
 }
 
 export function loadTripBundleOffline(tripId) {
   if (!tripId) return null;
   try {
-    const raw = localStorage.getItem(`${TRIP_BUNDLE_PREFIX}${tripId}`);
+    const raw = localStorage.getItem(`${BUNDLE_PREFIX}${tripId}`);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-export function saveParkedMotoPin(tripId, pinObj) {
-  if (!tripId) return;
-  try {
-    if (!pinObj) {
-      localStorage.removeItem(`${PARKED_MOTO_PREFIX}${tripId}`);
-    } else {
-      localStorage.setItem(`${PARKED_MOTO_PREFIX}${tripId}`, JSON.stringify(pinObj));
-    }
-  } catch (e) {
-    console.warn('Erro ao guardar pino da mota estacionada:', e);
-  }
+export function haversineMeters(lat1, lon1, lat2, lon2) {
+  const toRad = (v) => (v * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export function loadParkedMotoPin(tripId) {
-  if (!tripId) return null;
-  try {
-    const raw = localStorage.getItem(`${PARKED_MOTO_PREFIX}${tripId}`);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+export function formatWalkDistance(meters) {
+  if (meters == null || isNaN(meters)) return '--';
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
 }
 
-export function loadVisitedSteps(tripId) {
-  if (!tripId) return {};
-  try {
-    const raw = localStorage.getItem(`${VISITED_STEPS_PREFIX}${tripId}`);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-export function toggleVisitedStep(tripId, stepKey) {
-  if (!tripId || !stepKey) return {};
-  const current = loadVisitedSteps(tripId);
-  const updated = { ...current };
-  if (updated[stepKey]) {
-    delete updated[stepKey];
-  } else {
-    updated[stepKey] = new Date().toISOString();
-  }
-  try {
-    localStorage.setItem(`${VISITED_STEPS_PREFIX}${tripId}`, JSON.stringify(updated));
-  } catch {
-    // ignorar
-  }
-  return updated;
+export function formatWalkMinutes(meters) {
+  if (meters == null || isNaN(meters)) return '--';
+  const mins = Math.max(1, Math.round(meters / 75)); // ~4.5 km/h passo turístico
+  if (mins < 60) return `${mins} min a pé`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h}h${String(m).padStart(2, '0')}m a pé`;
 }
