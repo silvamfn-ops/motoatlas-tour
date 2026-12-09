@@ -27,8 +27,8 @@ export function getSupabaseConfig() {
   const envUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
   const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
-  const localUrl = (localStorage.getItem('ma_supa_url') || '').trim().replace(/\/+$/, '');
-  const localKey = (localStorage.getItem('ma_supa_key') || '').trim().replace(/\s+/g, '');
+  const localUrl = (localStorage.getItem('ma_supa_url') || '').trim();
+  const localKey = (localStorage.getItem('ma_supa_key') || '').trim();
 
   const url = envUrl && !envUrl.includes('O-TEU-PROJECT-ID') ? envUrl : localUrl;
   const key = envKey && !envKey.includes('A-TUA-SUPABASE') ? envKey : localKey;
@@ -43,8 +43,8 @@ export function getSupabaseConfig() {
 }
 
 export function saveSupabaseConfig(url, key) {
-  localStorage.setItem('ma_supa_url', String(url || '').trim().replace(/\/+$/, ''));
-  localStorage.setItem('ma_supa_key', String(key || '').trim().replace(/\s+/g, ''));
+  localStorage.setItem('ma_supa_url', url.trim());
+  localStorage.setItem('ma_supa_key', key.trim());
   cachedClient = null;
   cachedConfigKey = '';
 }
@@ -66,7 +66,7 @@ export function getSupabaseClient() {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        storageKey: 'motoatlas-tour-auth',
+        storageKey: 'motoatlas-road-auth',
       },
     });
     cachedConfigKey = signature;
